@@ -128,6 +128,18 @@ h1 { font-size: 26px; line-height: 1.3; font-weight: 650; letter-spacing: -.7px;
 .field-hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin: 6px 0 0; max-width: 65ch; }
 .field-error, .form-error { font-size: 12px; color: var(--danger); line-height: 1.6; }
 .field-error { margin: 6px 0 0; }
+.recovery-setting { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; display: flex; align-items: center; gap: 24px; justify-content: space-between; }
+.recovery-setting label { font-size: 12px; font-weight: 650; }
+.recovery-setting .field-hint { max-width: 49ch; margin-top: 4px; }
+.recovery-setting input { appearance: none; flex: none; width: 44px; height: 44px; margin: 0; display: grid; align-items: center; border-radius: 10px; }
+.recovery-setting input::before, .recovery-setting input::after { content: ""; grid-area: 1 / 1; border-radius: 20px; }
+.recovery-setting input::before { width: 40px; height: 22px; background: var(--muted); transition: background-color 185ms ease-out, box-shadow 185ms ease-out; }
+.recovery-setting input::after { width: 16px; height: 16px; background: white; transform: translateX(3px); transition: transform 185ms cubic-bezier(.25, 1.45, .52, 1); }
+.recovery-setting input:checked::before { background: var(--green); }
+.recovery-setting input:checked::after { transform: translateX(21px); }
+.recovery-setting input:active:enabled::before { box-shadow: 0 0 0 4px rgb(61 101 72 / .15); }
+.recovery-setting input:disabled { opacity: .55; }
+@media (forced-colors: active) { .recovery-setting input { appearance: auto; } }
 .settings-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 18px; }
 .settings-actions .cancel-button { color: var(--ink); min-width: 76px; }
 .settings-actions .save-button { min-width: 76px; font-size: 12px; }

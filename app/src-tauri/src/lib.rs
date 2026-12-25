@@ -1,6 +1,8 @@
 mod launcher;
 #[cfg(desktop)]
 mod native_window;
+#[cfg(target_os = "windows")]
+mod recovery;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -33,8 +35,14 @@ fn load_settings(state: State<'_, AppState>) -> Result<Settings, String> {
 async fn save_settings(
     mut settings: Settings,
     pairing_code: Option<String>,
+    recovery_enabled: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Settings, String> {
+    if recovery_enabled.is_some()
+        && (settings.mode != readiness::Mode::Host || !cfg!(target_os = "windows"))
+    {
+        return Err("Change recovery on the Windows GPU PC.".into());
+    }
     if let Some(code) = pairing_code.filter(|code| !code.is_empty()) {
         settings = readiness::pair_host(settings, &code).await?;
     }
@@ -51,6 +59,10 @@ async fn save_settings(
     fs::create_dir_all(directory).map_err(|_| "Could not create the app settings folder.")?;
     let text =
         serde_json::to_vec_pretty(&settings).map_err(|_| "Could not encode the settings.")?;
+    #[cfg(target_os = "windows")]
+    if let Some(enabled) = recovery_enabled {
+        recovery::configure(enabled).await?;
+    }
     // Only user-entered connection settings are saved. Probe results never go to disk.
     use std::io::Write;
     let mut options = fs::OpenOptions::new();
@@ -223,6 +235,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "windows")]
+            recovery::recovery_status,
             load_settings,
             save_settings,
             check_readiness,

@@ -1,6 +1,6 @@
 [package]
 name = "shambu"
-version = "1.0.6"
+version = "1.0.7"
 description = "A quiet window into your local inference server"
 edition = "2021"
 default-run = "shambu"
