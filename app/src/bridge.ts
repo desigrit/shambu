@@ -44,7 +44,15 @@ export function validateSettings(settings: Settings): ConnectionIssue | null {
   return null;
 }
 
-export async function saveSettings(settings: Settings, pairingCode = ''): Promise<Settings> {
+export type RecoveryStatus = 'off' | 'on' | 'needsRepair' | 'missingTailscale';
+export const supportsRecovery = !android && /Windows NT/i.test(navigator.userAgent) && (native || demo);
+
+export async function recoveryStatus(): Promise<RecoveryStatus> {
+  if (demo) return sessionStorage.getItem('shambu-demo-recovery') === 'on' ? 'on' : 'off';
+  return invoke<RecoveryStatus>('recovery_status');
+}
+
+export async function saveSettings(settings: Settings, pairingCode = '', recoveryEnabled?: boolean): Promise<Settings> {
   const error = validateSettings(settings);
   if (error) throw new Error(error.message);
   const normalized = {
@@ -52,8 +60,9 @@ export async function saveSettings(settings: Settings, pairingCode = ''): Promis
     diagnosticsKey: settings.diagnosticsKey.trim(), diagnosticsUrl: settings.diagnosticsUrl.trim().replace(/\/$/, ''),
   };
   if (pairingCode && !/^[A-HJ-NP-Z2-9]{8}$/.test(pairingCode)) throw new Error('Enter the 8-character code shown on your GPU PC.');
-  if (native) return invoke('save_settings', { settings: normalized, pairingCode: pairingCode || null });
+  if (native) return invoke('save_settings', { settings: normalized, pairingCode: pairingCode || null, recoveryEnabled: recoveryEnabled ?? null });
   if (demo) {
+    if (recoveryEnabled !== undefined) sessionStorage.setItem('shambu-demo-recovery', recoveryEnabled ? 'on' : 'off');
     if (pairingCode) normalized.diagnosticsKey = 'a'.repeat(64);
     // Preview sessions intentionally never retain credentials.
     sessionStorage.setItem('shambu-demo-settings', JSON.stringify({ ...normalized, diagnosticsKey: '' }));

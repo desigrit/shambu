@@ -37,6 +37,8 @@ One small window shows whether Ollama, Tailscale, and the private connection are
 2. **On your other device:** install Tailscale, sign in with the same account, and open Shambu.
 3. **In Settings:** choose **Remote server**, paste the GPU PC’s Tailscale Ollama URL, and enter the eight-character code shown in Shambu’s Settings on that PC. Save. Done.
 
+Traveling? On your Windows GPU PC, open **Settings → This computer** and turn on [Automatic Tailscale recovery](docs/operations.md#automatic-tailscale-recovery). Shambu can restore a lost network route even when nobody is signed in.
+
 ## Why Shambu?
 
 Named after Shikari Shambu, one of the comic-book characters I grew up with. This one also keeps an eye on things, preferably without leaving his chair.

@@ -9,15 +9,26 @@ declare global {
   }
 }
 
-async function installHost(page: Page) {
+async function installHost(page: Page, recovery?: 'off' | 'on' | 'needsRepair' | 'missingTailscale') {
+  if (recovery) await page.addInitScript(value => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    sessionStorage.setItem('recovery', value);
+  }, recovery);
   await page.clock.install();
   await page.addInitScript(() => {
     let settings = { mode: 'host', endpoint: 'http://127.0.0.1:11434', name: 'Home server', diagnosticsKey: '', diagnosticsUrl: '' };
     window.settingsFixture = { calls: 0, failPairing: false, holdNextCheck: false, releaseCheck: null };
-    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke: async (command: string, args?: { settings: Settings }) => {
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke: async (command: string, args?: { settings: Settings; recoveryEnabled?: boolean | null }) => {
       const fixture = window.settingsFixture;
       if (command === 'load_settings') return settings;
-      if (command === 'save_settings') { settings = args!.settings; return settings; }
+      if (command === 'recovery_status') return sessionStorage.getItem('recovery') ?? 'off';
+      if (command === 'save_settings') {
+        if (args?.recoveryEnabled != null) {
+          if (sessionStorage.getItem('deny')) throw 'Windows needs administrator approval to change recovery.';
+          sessionStorage.setItem('recovery', args.recoveryEnabled ? 'on' : 'off');
+        }
+        settings = args!.settings; return settings;
+      }
       if (command === 'get_pairing_code') {
         fixture.calls++;
         if (fixture.failPairing) throw new Error('Host companion is unavailable.');
@@ -46,6 +57,51 @@ async function installHost(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByLabel('Pairing code')).toHaveText('ABCD 2345');
 }
+
+test('recovery requires Save, handles declined approval, and stays local to the host', async ({ page }) => {
+  await installHost(page, 'off');
+  const toggle = page.getByRole('switch', { name: 'Automatic Tailscale recovery' });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const open = page.getByRole('button', { name: 'Settings', exact: true });
+  await expect(toggle).toBeEnabled();
+  await toggle.press('Space');
+  await expect(save).toBeEnabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await open.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await page.evaluate(() => sessionStorage.setItem('deny', 'yes'));
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('administrator approval');
+  await expect(toggle).toBeChecked();
+  await page.evaluate(() => sessionStorage.removeItem('deny'));
+  await save.click();
+  await open.click();
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await page.getByRole('button', { name: 'Remote server', exact: true }).click();
+  await expect(toggle).toHaveCount(0);
+  await page.getByRole('button', { name: 'This computer', exact: true }).click();
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await save.click();
+  await open.click();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
+});
+
+test('a stale recovery heartbeat offers repair and missing Tailscale prevents setup', async ({ page }) => {
+  await installHost(page, 'needsRepair');
+  const toggle = page.getByRole('switch');
+  await expect(page.locator('#recovery-hint')).toContainText('repair');
+  await toggle.check();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.evaluate(() => sessionStorage.setItem('recovery', 'missingTailscale'));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.locator('#recovery-hint')).toContainText('Install Tailscale');
+  await expect(toggle).toBeDisabled();
+});
 
 test('pairing counts down, renews at expiry, and stops when Settings closes', async ({ page }) => {
   await installHost(page);

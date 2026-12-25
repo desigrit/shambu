@@ -37,6 +37,11 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: npm ci
+      - name: Exercise Windows recovery and task lifecycle
+        env:
+          SHAMBU_RUNNER: ${{ runner.environment }}
+        working-directory: .
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/Test-TailscaleRecovery.ps1
       - run: npm run build
       - run: cargo fmt --all --check
       - run: cargo test -p readiness -p shambu-agent -p shambu --locked

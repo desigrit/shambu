@@ -109,10 +109,10 @@ export default function App() {
   function openSettings() { setEditing(true); }
   function dismissSettings() { setEditing(false); settingsButton.current?.focus({ preventScroll: true }); }
   function closeSettings() { if (!saving) dismissSettings(); }
-  async function saveConnection(connection: Settings, code: string) {
+  async function saveConnection(connection: Settings, code: string, recoveryEnabled?: boolean) {
     setSaving(true);
     try {
-      const saved = await saveSettings(connection, code);
+      const saved = await saveSettings(connection, code, recoveryEnabled);
       checkVersion.current++; busyRef.current = false; setBusy(false);
       setSnapshot(null); setSettings(saved); dismissSettings();
     } finally { setSaving(false); }

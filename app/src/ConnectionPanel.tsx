@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUpRight, Monitor } from 'lucide-react';
-import { android, demo, native, validateSettings, type ConnectionIssue } from './bridge';
+import { android, demo, native, recoveryStatus, supportsRecovery, validateSettings, type ConnectionIssue, type RecoveryStatus } from './bridge';
 import HostPairing from './HostPairing';
 import type { Mode, Settings } from './types';
 
@@ -12,9 +12,23 @@ const normalized = (value: Settings) => ({
 
 export default function ConnectionPanel({ open, settings, serverName, needsPairing, saving, onCancel, onSave }: {
   open: boolean; settings: Settings; serverName?: string; needsPairing: boolean; saving: boolean;
-  onCancel: () => void; onSave: (settings: Settings, code: string) => Promise<void>;
+  onCancel: () => void; onSave: (settings: Settings, code: string, recoveryEnabled?: boolean) => Promise<void>;
 }) {
   const [draft, setDraft] = useState(settings);
+  const [recovery, setRecovery] = useState<RecoveryStatus | 'loading' | 'error'>('loading');
+  const [recoveryEdit, setRecoveryEdit] = useState<boolean>();
+  const hostRecovery = supportsRecovery && draft.mode === 'host';
+  useEffect(() => {
+    setRecoveryEdit(undefined);
+    if (!hostRecovery || !open) return;
+    let cancelled = false;
+    setRecovery('loading');
+    recoveryStatus().then(value => { if (!cancelled) setRecovery(value); })
+      .catch(() => { if (!cancelled) setRecovery('error'); });
+    return () => { cancelled = true; };
+  }, [hostRecovery, open]);
+  const recoveryChecked = recoveryEdit ?? (recovery === 'on');
+  const recoveryChange = hostRecovery ? recoveryEdit : undefined;
   const [pairingCode, setPairingCode] = useState('');
   const [changingPairing, setChangingPairing] = useState(needsPairing);
   const [touched, setTouched] = useState<Set<Field>>(new Set());
@@ -31,7 +45,7 @@ export default function ConnectionPanel({ open, settings, serverName, needsPairi
   const codeIssue: ConnectionIssue | null = pairingCode && !/^[A-HJ-NP-Z2-9]{8}$/.test(pairingCode)
     ? { field: 'diagnosticsKey', message: 'Enter the 8-character code shown on your GPU PC.' } : null;
   const issue = validateSettings(draft) ?? codeIssue;
-  const changed = JSON.stringify(normalized(draft)) !== JSON.stringify(normalized(settings)) || Boolean(pairingCode);
+  const changed = JSON.stringify(normalized(draft)) !== JSON.stringify(normalized(settings)) || Boolean(pairingCode) || recoveryChange !== undefined;
   const canSave = changed && !issue && !saving && (native || demo);
   const useRemoteName = draft.mode === 'remote' && Boolean(draft.diagnosticsKey) && Boolean(serverName)
     && normalized(draft).endpoint === settings.endpoint && draft.diagnosticsUrl === settings.diagnosticsUrl;
@@ -52,7 +66,7 @@ export default function ConnectionPanel({ open, settings, serverName, needsPairi
     event.preventDefault();
     if (!canSave) { if (issue?.field) touch(issue.field); return; }
     setFailure('');
-    try { await onSave(draft, draft.mode === 'remote' ? pairingCode : ''); }
+    try { await onSave(draft, draft.mode === 'remote' ? pairingCode : '', recoveryChange); }
     catch (error) { setFailure(error instanceof Error ? error.message : String(error)); }
   }
   return <section className="connection-panel" aria-labelledby="connection-heading" onKeyDown={event => {
@@ -102,6 +116,25 @@ export default function ConnectionPanel({ open, settings, serverName, needsPairi
             </div>
           </details>
         </> : <HostPairing active={open} />}
+        {hostRecovery && <div className="recovery-setting">
+          <div>
+            <label htmlFor="tailscale-recovery">Automatic Tailscale recovery</label>
+            <p className="field-hint" id="recovery-hint" aria-live="polite">{
+              recovery === 'loading' ? 'Checking recovery…'
+              : recovery === 'error' ? 'Reopen Settings to check recovery.'
+              : recovery === 'missingTailscale' ? 'Install Tailscale on this PC to enable recovery.'
+              : recoveryEdit !== undefined ? 'Windows will ask for administrator approval when you save.'
+              : recovery === 'needsRepair' ? 'Recovery has stopped reporting. Turn it on again to repair it.'
+              : 'Restart Tailscale if Windows loses its network address or route, even before sign-in.'
+            }</p>
+          </div>
+          <input id="tailscale-recovery" role="switch" type="checkbox" aria-describedby="recovery-hint"
+            checked={recoveryChecked} disabled={saving || !['on', 'off', 'needsRepair'].includes(recovery)}
+            onChange={event => {
+              setFailure('');
+              setRecoveryEdit(event.target.checked === (recovery === 'on') ? undefined : event.target.checked);
+            }} />
+        </div>}
         {failure && <p className="form-error" role="alert">{failure}</p>}
         <div className="settings-actions">
           <button type="button" className="quiet-button cancel-button" onClick={onCancel} disabled={saving}>Cancel</button>

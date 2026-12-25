@@ -18,6 +18,16 @@ The task should be running and the local status should report CUDA. The JSON rec
 
 Generated logs and status files can contain local paths, model names, device information, and request metadata. Keep them private.
 
+## Automatic Tailscale recovery
+
+On the Windows GPU PC, open **Settings → This computer**, turn on **Automatic Tailscale recovery**, choose **Save** and approve the Windows prompt. Keep **Run unattended** enabled in Tailscale for access before sign-in. You can quit Shambu. Turn the switch off and save to remove the task and its local records, including before uninstalling Shambu.
+
+Every minute, Shambu compares the IPv4 address Tailscale reports with the address and local route Windows has assigned to the tunnel. After two matching failures, it checks once more and restarts just the Tailscale service. Recovery waits through the first two minutes after boot, leaves intentional disconnects alone and limits restarts to one per ten minutes and three per hour. Ollama and model activity never trigger a restart.
+
+Windows runs the `Shambu-Tailscale-Recovery` task as SYSTEM. Its script and local status live in `%ProgramFiles%\Shambu Tailscale Recovery`. The optional host companion keeps its existing permissions. Recovery is independent of pairing and remote devices cannot control it.
+
+If Settings reports that checks have stopped, turn recovery back on and save to repair the task. For a repair history, look for `repairs.log` in the same folder. If the route is healthy but Ollama still cannot be reached, check the forwarding rule and the local Ollama address.
+
 ## Keep the plugged-in PC available
 
 Windows sleep stops access even when Tailscale and Ollama are configured correctly. If you want the PC to remain awake, record the existing setting and disable automatic AC sleep:
